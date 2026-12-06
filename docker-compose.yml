@@ -1,0 +1,45 @@
+# Selenium Grid: 1 hub + 2 nodes (Chrome, Firefox).
+#
+# WHY A GRID: on a laptop each test starts a browser on the same machine. A Grid
+# moves browsers into containers, so CI can run many sessions in parallel, on
+# browsers you do not have installed, with the SAME browser versions every run.
+#
+#   docker compose up -d                  # start
+#   open http://localhost:4444/ui         # Grid dashboard: nodes, sessions, queue
+#   open http://localhost:7900            # watch the Chrome node live (noVNC)
+#   mvn test -Dgrid.url=http://localhost:4444 -Dbrowser=firefox
+#   docker compose down                   # stop
+#
+# Image tags are pinned (Grid 4.54.0 = our selenium-java version), never "latest":
+# a new browser release must not change last night's results by surprise.
+
+x-node: &node
+  shm_size: 2gb                       # Chrome/Firefox crash with Docker's default 64 MB /dev/shm
+  depends_on:
+    - selenium-hub
+  environment:
+    SE_EVENT_BUS_HOST: selenium-hub
+    SE_EVENT_BUS_PUBLISH_PORT: "4442"
+    SE_EVENT_BUS_SUBSCRIBE_PORT: "4443"
+    # Parallel sessions per node. TestNG -Dthreads should match; extra requests just queue.
+    SE_NODE_MAX_SESSIONS: "${SE_NODE_MAX_SESSIONS:-3}"
+    SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+    SE_VNC_NO_PASSWORD: "true"        # local demo only; ports below bind to 127.0.0.1
+
+services:
+  selenium-hub:
+    image: selenium/hub:4.54.0-20261124
+    ports:
+      - "127.0.0.1:4444:4444"         # WebDriver endpoint + dashboard
+
+  chrome:
+    <<: *node
+    image: selenium/node-chrome:4.54.0-20261124
+    ports:
+      - "127.0.0.1:7900:7900"         # noVNC: watch Chrome sessions in a browser tab
+
+  firefox:
+    <<: *node
+    image: selenium/node-firefox:4.54.0-20261124
+    ports:
+      - "127.0.0.1:7901:7900"         # noVNC: watch Firefox sessions

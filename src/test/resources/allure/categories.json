@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Infrastructure problems",
+    "description": "Network, browser start-up, Grid or 5xx from a server we don't own. Not a product bug, not a test bug: check the environment and re-run.",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": "net::ERR_|ConnectException|SocketTimeoutException|UnknownHostException|SessionNotCreatedException|Could not start a new session|Connection reset|but was:? ?<?50[234]>?"
+  },
+  {
+    "name": "Product defects",
+    "description": "An assertion failed: the system answered, but not as specified. Raise a bug against the product.",
+    "matchedStatuses": ["failed"]
+  },
+  {
+    "name": "Test defects",
+    "description": "The test itself broke (exception, stale locator, wait timed out, bad data). Fix the test before blaming the product.",
+    "matchedStatuses": ["broken"]
+  }
+]

@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WHY THIS FILE MATTERS
+  A kickstart project runs "whatever is in the folder". An enterprise framework
+  decides, from the command line, WHICH tests run (profiles = tags), WHERE they
+  run (-Denv), and HOW (threads, headless, grid) - without touching code.
+
+  Examples:
+    mvn test                          -> everything except @wip, env=dev
+    mvn test -Psmoke                  -> PR gate (< 3 min)
+    mvn test -Pregression -Denv=staging -Dthreads=4
+    mvn test -Papi                    -> REST Assured only, no browser
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.showcase</groupId>
+    <artifactId>selenium-enterprise-showcase</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <name>Selenium Enterprise Showcase</name>
+    <description>Small-scale, full-shape test automation framework for teaching.</description>
+
+    <properties>
+        <!-- ===== Build ===== -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- ===== Run-time switches (override with -Dname=value) ===== -->
+        <!-- Which config/{env}.properties file to load. -->
+        <env>dev</env>
+        <!-- TestNG groups to include; empty = all groups. Profiles set this. -->
+        <groups></groups>
+        <!-- Cucumber tag expression; profiles narrow it. -->
+        <cucumber.filter.tags>not @wip</cucumber.filter.tags>
+        <!-- Groups never run by default: "demo" fails on purpose (classroom demo). -->
+        <exclude.groups>demo</exclude.groups>
+        <!-- Parallel workers. Tests are independent, so this is safe to raise. -->
+        <threads>2</threads>
+
+        <!-- ===== Library versions (one place to upgrade) ===== -->
+        <selenium.version>4.54.0</selenium.version>
+        <testng.version>7.12.0</testng.version>
+        <cucumber.version>7.34.9</cucumber.version>
+        <rest-assured.version>7.0.0</rest-assured.version>
+        <jackson.version>2.23.0</jackson.version>
+        <opencsv.version>5.12.0</opencsv.version>
+        <assertj.version>3.27.7</assertj.version>
+        <allure.version>3.2.0</allure.version>
+        <aspectj.version>1.9.27</aspectj.version>
+        <log4j.version>2.26.1</log4j.version>
+        <slf4j.version>2.0.20</slf4j.version>
+        <dotenv.version>3.2.0</dotenv.version>
+
+        <!-- ===== Plugin versions ===== -->
+        <compiler-plugin.version>3.16.0</compiler-plugin.version>
+        <!-- Pinned to 3.5.x: 3.6.x adds a TestNG discovery pass that Allure records as
+             an extra fake "passed" result for every test (even failing ones). -->
+        <surefire-plugin.version>3.5.6</surefire-plugin.version>
+        <enforcer-plugin.version>3.7.0</enforcer-plugin.version>
+        <allure-plugin.version>3.2.0</allure-plugin.version>
+        <spotless.version>3.12.0</spotless.version>
+        <palantir-java-format.version>2.103.0</palantir-java-format.version>
+    </properties>
+
+    <!-- BOMs keep related modules on matching versions. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-bom</artifactId>
+                <version>${allure.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.cucumber</groupId>
+                <artifactId>cucumber-bom</artifactId>
+                <version>${cucumber.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- Everything is test scope: this repo IS a test suite, not a library. -->
+    <dependencies>
+        <!-- Browser automation. Selenium Manager (built in) downloads drivers. -->
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-java</artifactId>
+            <version>${selenium.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test runner: groups, parallelism, listeners, retry hooks. -->
+        <dependency>
+            <groupId>org.testng</groupId>
+            <artifactId>testng</artifactId>
+            <version>${testng.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- BDD layer for business-readable hybrid/UI journeys. -->
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-java</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-testng</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Dependency injection: share state between step classes per scenario, thread-safe. -->
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-picocontainer</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- API layer. -->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>rest-assured</artifactId>
+            <version>${rest-assured.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Contract tests: validate responses against JSON Schema files. -->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${rest-assured.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test data from files, not from code. -->
+        <dependency>
+            <groupId>com.opencsv</groupId>
+            <artifactId>opencsv</artifactId>
+            <version>${opencsv.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Readable assertions with good failure messages. -->
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Reporting: one report for TestNG, Cucumber and REST calls. -->
+        <dependency>
+            <groupId>io.qameta.allure</groupId>
+            <artifactId>allure-testng</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.qameta.allure</groupId>
+            <artifactId>allure-cucumber7-jvm</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Logging: code talks to SLF4J, Log4j2 does the writing. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-slf4j2-impl</artifactId>
+            <version>${log4j.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+            <version>${log4j.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Reads a local .env file so secrets never live in the repo. -->
+        <dependency>
+            <groupId>io.github.cdimascio</groupId>
+            <artifactId>dotenv-java</artifactId>
+            <version>${dotenv.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Fail fast on the wrong JDK/Maven instead of with a weird error later. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${enforcer-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>enforce-toolchain</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion><version>[21,)</version></requireJavaVersion>
+                                <requireMavenVersion><version>[3.9,)</version></requireMavenVersion>
+                                <!-- Only dev and staging have config files. -->
+                                <requireProperty>
+                                    <property>env</property>
+                                    <regex>dev|staging</regex>
+                                    <regexMessage>-Denv must be dev or staging</regexMessage>
+                                </requireProperty>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>${compiler-plugin.version}</version>
+                <configuration>
+                    <!-- Keeps parameter names, so Allure can show "Click {locator}" with real values. -->
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${surefire-plugin.version}</version>
+                <configuration>
+                    <!-- TestNG group filter (from profiles). -->
+                    <groups>${groups}</groups>
+                    <excludedGroups>${exclude.groups}</excludedGroups>
+                    <!-- Parallel TestNG methods AND parallel Cucumber scenarios. -->
+                    <parallel>methods</parallel>
+                    <threadCount>${threads}</threadCount>
+                    <properties>
+                        <property>
+                            <name>dataproviderthreadcount</name>
+                            <value>${threads}</value>
+                        </property>
+                    </properties>
+                    <!-- AspectJ agent lets Allure record @Step methods. -->
+                    <argLine>
+                        -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
+                    </argLine>
+                    <!-- Values the framework reads at run time. -->
+                    <systemPropertyVariables>
+                        <env>${env}</env>
+                        <cucumber.filter.tags>${cucumber.filter.tags}</cucumber.filter.tags>
+                        <!-- Only for the report's environment page: which suite ran, how parallel. -->
+                        <suite.groups>${groups}</suite.groups>
+                        <threads>${threads}</threads>
+                        <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+                    </systemPropertyVariables>
+                </configuration>
+                <dependencies>
+                    <!-- Makes sure the agent jar exists in the local repo. -->
+                    <dependency>
+                        <groupId>org.aspectj</groupId>
+                        <artifactId>aspectjweaver</artifactId>
+                        <version>${aspectj.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+
+            <!-- mvn allure:serve  (open report)  |  mvn allure:report  (static HTML) -->
+            <!-- WHY A FORMATTER: style is decided once, by a tool, not argued in every review.
+                 mvn spotless:apply = fix formatting; mvn spotless:check = fail if not formatted
+                 (runs in the pre-commit hook, on every PR, and in mvn verify). -->
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>${spotless.version}</version>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/**/*.java</include>
+                        </includes>
+                        <!-- Palantir style: 4-space indent, 120 columns - close to IntelliJ defaults. -->
+                        <palantirJavaFormat>
+                            <version>${palantir-java-format.version}</version>
+                            <formatJavadoc>false</formatJavadoc>
+                        </palantirJavaFormat>
+                        <removeUnusedImports/>
+                        <trimTrailingWhitespace/>
+                        <endWithNewline/>
+                    </java>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <phase>verify</phase>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-maven</artifactId>
+                <version>${allure-plugin.version}</version>
+                <configuration>
+                    <resultsDirectory>${project.build.directory}/allure-results</resultsDirectory>
+                    <!-- One self-contained index.html: opens with a double-click and can be
+                         attached to an email or a CI artifact. -->
+                    <singleFile>true</singleFile>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <!--
+      PROFILES = SUITES. Each one sets a TestNG group AND the matching Cucumber tag,
+      so plain TestNG tests and BDD scenarios are filtered by the same word.
+    -->
+    <profiles>
+        <profile>
+            <id>smoke</id>
+            <properties>
+                <groups>smoke</groups>
+                <cucumber.filter.tags>@smoke and not @wip</cucumber.filter.tags>
+                <threads>4</threads>
+            </properties>
+        </profile>
+        <profile>
+            <id>regression</id>
+            <properties>
+                <groups>regression,smoke</groups>
+                <cucumber.filter.tags>(@regression or @smoke) and not @wip</cucumber.filter.tags>
+            </properties>
+        </profile>
+        <profile>
+            <id>api</id>
+            <properties>
+                <groups>api</groups>
+                <cucumber.filter.tags>@api and not @wip</cucumber.filter.tags>
+                <threads>4</threads>
+            </properties>
+        </profile>
+        <profile>
+            <id>ui</id>
+            <properties>
+                <groups>ui</groups>
+                <cucumber.filter.tags>@ui and not @wip</cucumber.filter.tags>
+            </properties>
+        </profile>
+        <profile>
+            <id>hybrid</id>
+            <properties>
+                <groups>hybrid</groups>
+                <cucumber.filter.tags>@hybrid and not @wip</cucumber.filter.tags>
+            </properties>
+        </profile>
+    </profiles>
+</project>

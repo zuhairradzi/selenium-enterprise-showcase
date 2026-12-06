@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pre-commit hook: stops a commit that CI would reject anyway - seconds instead of minutes.
+#
+# Install once per clone (git looks in .githooks instead of the untracked .git/hooks):
+#   git config core.hooksPath .githooks
+#
+# WHY IN THE REPO: hooks in .git/hooks are not committed, so every developer would
+# need a copy. In .githooks they are versioned and reviewed like any other code.
+# CI runs the same formatting check, so skipping the hook (--no-verify) saves nothing.
+
+# 1. Never commit secrets: .env holds real passwords and stays on your machine.
+if git diff --cached --name-only | grep -Eq '(^|/)\.env$'; then
+  echo "pre-commit: .env is staged. It holds secrets - unstage it: git restore --staged .env"
+  exit 1
+fi
+
+# 2. Formatting: the same check the PR workflow runs.
+echo "pre-commit: checking formatting (mvn spotless:check)..."
+if ! mvn -q -B spotless:check; then
+  echo "pre-commit: formatting issues. Fix with: mvn spotless:apply  - then git add and commit again."
+  exit 1
+fi

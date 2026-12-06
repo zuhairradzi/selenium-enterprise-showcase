@@ -1,0 +1,70 @@
+# PR gate: every pull request must pass the smoke suite before it can be merged.
+# Budget: under 3 minutes of test time, so nobody is tempted to skip it.
+name: PR smoke
+
+on:
+  pull_request:
+
+# Least privilege: this workflow only reads the code.
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the old run - only the latest commit matters.
+concurrency:
+  group: pr-smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke (headless Chrome)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Usernames are not secret -> repository variables. Passwords -> GitHub Secrets.
+      # Never echoed: GitHub masks secrets in logs, and our framework never logs them.
+      SAUCE_USERNAME: ${{ vars.SAUCE_USERNAME }}
+      SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      BOOKER_USERNAME: ${{ vars.BOOKER_USERNAME }}
+      BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+      PLATFORM_ADMIN_USERNAME: ${{ vars.PLATFORM_ADMIN_USERNAME }}
+      PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21 (with Maven dependency cache)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven            # restores ~/.m2 keyed on pom.xml: no re-download each run
+
+      - name: Formatting (Spotless) - same check as the pre-commit hook
+        run: mvn -B -ntp spotless:check
+
+      - name: Build (compile everything, run nothing)
+        run: mvn -B -ntp test-compile
+
+      - name: Smoke tests
+        # CI=true (set by GitHub) forces headless; staging = longer timeouts.
+        env:
+          MAX_SECONDS: "180"
+        run: bash .github/scripts/run-tests.sh -Psmoke -Denv=staging
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-results-smoke
+          path: target/allure-results
+          retention-days: 14
+
+      - name: Upload logs and TestNG report (fallback)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-smoke
+          path: |
+            target/maven-test.log
+            target/logs/
+            target/surefire-reports/emailable-report.html
+          retention-days: 14

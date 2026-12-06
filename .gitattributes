@@ -1,0 +1,13 @@
+# WHY: Windows Git converts line endings to CRLF by default. Shell scripts and the
+# pre-commit hook then fail on Linux CI ("\r: command not found"), and every file
+# shows as changed between Windows and Mac/Linux machines. LF everywhere, always.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never touch binary files.
+*.png binary
+*.jpg binary
+*.jar binary

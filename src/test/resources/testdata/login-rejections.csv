@@ -1,0 +1,4 @@
+scenario,username,password,expected_error
+user is unknown,unknown,unknown,Username and password do not match
+username is missing,blank,standard,Username is required
+password is missing,standard,blank,Password is required

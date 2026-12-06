@@ -1,0 +1,29 @@
+# ----- Secrets: never commit. .env.example IS committed. -----
+.env
+*.env
+!.env.example
+
+# ----- Build output and reports (regenerated every run) -----
+target/
+allure-results/
+allure-report/
+.allure/
+test-output/
+logs/
+screenshots/
+
+# ----- IDEs -----
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+out/
+bin/
+
+# ----- OS -----
+.DS_Store
+Thumbs.db
+site/
+results/

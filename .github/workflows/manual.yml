@@ -1,0 +1,77 @@
+# Run any suite, on any environment and browser, from the Actions tab:
+# Actions > Manual run > Run workflow. Handy before a release or to reproduce a failure.
+name: Manual run
+run-name: "Manual: ${{ inputs.tags }} on ${{ inputs.browser }} (${{ inputs.env }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment (config/<env>.properties)
+        type: choice
+        options: [staging, dev]
+        default: staging
+      tags:
+        description: Suite tag - TestNG group and Cucumber @tag
+        type: choice
+        options: [smoke, regression, api, ui, hybrid]
+        default: smoke
+      browser:
+        description: Browser (headless on the runner)
+        type: choice
+        options: [chrome, firefox, edge]
+        default: chrome
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ inputs.tags }} / ${{ inputs.browser }} / ${{ inputs.env }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SAUCE_USERNAME: ${{ vars.SAUCE_USERNAME }}
+      SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      BOOKER_USERNAME: ${{ vars.BOOKER_USERNAME }}
+      BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+      PLATFORM_ADMIN_USERNAME: ${{ vars.PLATFORM_ADMIN_USERNAME }}
+      PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run ${{ inputs.tags }} tests
+        # Inputs go through env vars, never pasted into the script: a habit that
+        # prevents script injection once free-text inputs are added.
+        # Each tag is a Maven profile that sets BOTH the TestNG groups and the
+        # Cucumber tag expression (see pom.xml), so one choice selects both runners.
+        env:
+          SUITE: ${{ inputs.tags }}
+          TARGET_ENV: ${{ inputs.env }}
+          BROWSER: ${{ inputs.browser }}
+        run: bash .github/scripts/run-tests.sh "-P$SUITE" "-Denv=$TARGET_ENV" "-Dbrowser=$BROWSER"
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-results-${{ inputs.tags }}-${{ inputs.browser }}-${{ inputs.env }}
+          path: target/allure-results
+          retention-days: 14
+
+      - name: Upload logs and TestNG report (fallback)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ inputs.tags }}-${{ inputs.browser }}-${{ inputs.env }}
+          path: |
+            target/maven-test.log
+            target/logs/
+            target/surefire-reports/emailable-report.html
+          retention-days: 14
